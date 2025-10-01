@@ -1,0 +1,79 @@
+To deploy ActiveMQ on a Kubernetes cluster (with kubeadm and 2 worker nodes), you can do this using a Kubernetes Deployment and Service, possibly using PersistentVolume if you want to retain message data.
+I'll walk you through step-by-step for deploying ActiveMQ Classic (not Artemis) using Docker images like rmohr/activemq.
+________________________________________Prerequisites
+•	A working Kubernetes cluster (which you have: kubeadm + 2 worker nodes)
+•	kubectl access to the cluster
+•	Internet access from nodes to pull container images (like docker.io/rmohr/activemq)
+________________________________________Step 1: Create a Namespace (optional)
+kubectl create namespace activemq
+________________________________________Step 2: Create Deployment YAML
+Here's a simple deployment using the rmohr/activemq image:
+activemq-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: activemq
+  namespace: activemq
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: activemq
+  template:
+    metadata:
+      labels:
+        app: activemq
+    spec:
+      containers:
+        - name: activemq
+          image: rmohr/activemq:latest
+          ports:
+            - containerPort: 61616 # JMS port
+            - containerPort: 8161  # Web Console
+          env:
+            - name: ACTIVEMQ_ADMIN_LOGIN
+              value: admin
+            - name: ACTIVEMQ_ADMIN_PASSWORD
+              value: admin
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+Note: This uses an ephemeral volume. If you want persistent storage, you can use a PersistentVolumeClaim instead.
+________________________________________Step 3: Create a Service
+activemq-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: activemq
+  namespace: activemq
+spec:
+  selector:
+    app: activemq
+  ports:
+    - name: jms
+      port: 61616
+      targetPort: 61616
+    - name: web
+      port: 8161
+      targetPort: 8161
+  type: NodePort
+You can change the type to LoadBalancer if using a cloud provider, or use an Ingress if you have it set up.
+________________________________________Step 4: Deploy to Kubernetes
+Apply the manifests:
+kubectl apply -f activemq-deployment.yaml
+kubectl apply -f activemq-service.yaml
+________________________________________Step 5: Access the ActiveMQ Web Console
+If using NodePort, get the port and access it via your worker node's IP:
+kubectl get svc -n activemq
+You’ll see something like:
+NAME       TYPE       CLUSTER-IP     EXTERNAL-IP   PORT(S)                         AGE
+activemq   NodePort   10.101.40.76   <none>        61616:32340/TCP,8161:31319/TCP   4m34s
+Then access:
+http://<worker-node-ip>:31319/
+Login with:
+•	Username: admin
+•	Password: admin
+
